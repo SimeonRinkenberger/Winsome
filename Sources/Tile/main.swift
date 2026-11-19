@@ -1,14 +1,14 @@
 import Cocoa
 import ImageIO
 
-// RedQuitsTile — one of these runs for every open window while "Dock Icon
+// WinsomeTile — one of these runs for every open window while "Dock Icon
 // per Window" is on. Its only job is to be a Dock tile: it shows the window's
-// app icon and title, and when clicked (or picked in ⌘-Tab) asks RedQuits to
+// app icon and title, and when clicked (or picked in ⌘-Tab) asks Winsome to
 // bring that window forward. It has no windows of its own and does nothing
-// without RedQuits, which spawns it, keeps its title fresh, and ends it when
+// without Winsome, which spawns it, keeps its title fresh, and ends it when
 // the window closes.
 
-let notificationPrefix = "com.simeonrinkenberger.redquits.tile."
+let notificationPrefix = "com.simeonrinkenberger.winsome.tile."
 
 /// Renames this process as LaunchServices (and so the Dock's hover label,
 /// ⌘-Tab and the menu bar) sees it. Private API, the same one Java and
@@ -281,7 +281,7 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
             self, selector: #selector(appTerminated(_:)),
             name: NSWorkspace.didTerminateApplicationNotification, object: nil)
 
-        // Never outlive RedQuits or the window's app.
+        // Never outlive Winsome or the window's app.
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [options] _ in
             if kill(options.parent, 0) != 0 && errno == ESRCH { exit(0) }
             if NSRunningApplication(processIdentifier: options.pid) == nil { exit(0) }
@@ -289,7 +289,7 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
     }
 
     // A click on the tile (or ⌘-Tab to it) activates this process; hand the
-    // activation straight on to the window's app and have RedQuits raise the
+    // activation straight on to the window's app and have Winsome raise the
     // window itself.
     func applicationDidBecomeActive(_ notification: Notification) {
         guard Date().timeIntervalSince(launchedAt) > 1 else { return }
@@ -388,7 +388,7 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
         title.count > 60 ? title.prefix(59) + "…" : title
     }
 
-    /// Asks RedQuits for this window's tabs and waits briefly for the answer:
+    /// Asks Winsome for this window's tabs and waits briefly for the answer:
     /// the Dock needs the menu now, and tabs change too often to keep a copy.
     private func fetchTabs() -> (titles: [String], selected: Int) {
         tabsReply = nil
@@ -458,10 +458,10 @@ if !options.renderIconPath.isEmpty {
     exit(0)
 }
 // Launched from a Dock pin with no window behind it: this copy is a launcher.
-if options.windowID == 0, let profile = Bundle.main.object(forInfoDictionaryKey: "RQProfile") as? String {
-    let redQuits = "com.simeonrinkenberger.redquits"
-    if NSRunningApplication.runningApplications(withBundleIdentifier: redQuits).isEmpty,
-       let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: redQuits) {
+if options.windowID == 0, let profile = Bundle.main.object(forInfoDictionaryKey: "WinsomeProfile") as? String {
+    let mainApp = "com.simeonrinkenberger.winsome"
+    if NSRunningApplication.runningApplications(withBundleIdentifier: mainApp).isEmpty,
+       let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: mainApp) {
         NSWorkspace.shared.openApplication(at: url, configuration: .init())
         RunLoop.current.run(until: Date().addingTimeInterval(3))
     }
@@ -472,7 +472,7 @@ if options.windowID == 0, let profile = Bundle.main.object(forInfoDictionaryKey:
     exit(0)
 }
 guard options.windowID != 0, options.pid != 0 else {
-    FileHandle.standardError.write("usage: RedQuitsTile --window <id> --pid <pid> [--parent <pid>] [--title <t>] [--app <name>]\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: WinsomeTile --window <id> --pid <pid> [--parent <pid>] [--title <t>] [--app <name>]\n".data(using: .utf8)!)
     exit(2)
 }
 let application = NSApplication.shared

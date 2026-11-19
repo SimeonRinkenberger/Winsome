@@ -6,10 +6,11 @@ import QuartzCore
 /// and preview panels. Idle cost is effectively zero: nothing runs except a
 /// few arithmetic ops per event while the left button is actually dragging.
 final class SnapController {
-    var enabled: Bool = UserDefaults.standard.object(forKey: "enabled") as? Bool ?? true {
-        didSet {
-            UserDefaults.standard.set(enabled, forKey: "enabled")
-            if !enabled { reset() }
+    var enabled: Bool {
+        get { Settings.shared.snapLayouts }
+        set {
+            Settings.shared.snapLayouts = newValue
+            if !newValue { reset() }
         }
     }
 
@@ -172,9 +173,8 @@ final class SnapController {
         guard targetSize.width < windowStartFrameCG.width - 40
                 || targetSize.height < windowStartFrameCG.height - 40 else { return }
 
-        NSLog("Smaccer: shrink-for-carry %.0fx%.0f -> %.0fx%.0f",
-              windowStartFrameCG.width, windowStartFrameCG.height,
-              targetSize.width, targetSize.height)
+        appLog("snap: shrink-for-carry \(Int(windowStartFrameCG.width))x\(Int(windowStartFrameCG.height))"
+               + " -> \(Int(targetSize.width))x\(Int(targetSize.height))")
         carryTargetSize = targetSize
         shrinkReassertsLeft = 0
         lastShrinkAssert = 0
@@ -206,8 +206,8 @@ final class SnapController {
                     self.lastShrinkAssert = 0
                 }
             }
-            NSLog(took ? "Smaccer: shrink-for-carry took"
-                       : "Smaccer: shrink animation didn't take; retrying")
+            appLog(took ? "snap: shrink-for-carry took"
+                        : "snap: shrink animation didn't take; retrying")
         }
     }
 
@@ -225,7 +225,7 @@ final class SnapController {
                 windowStartFrameCG = frame
                 mouseAtIdentify = NSEvent.mouseLocation
             }
-            NSLog("Smaccer: shrink-for-carry took")
+            appLog("snap: shrink-for-carry took")
             return
         }
         shrinkReassertsLeft -= 1
@@ -240,16 +240,20 @@ final class SnapController {
               !snapAnimator.isAnimating(window) else { return }
         if let size = AX.size(of: window),
            size.width > target.width + 40 || size.height > target.height + 40 {
-            NSLog("Smaccer: mid-drag resize didn't take; applying carry size at drop")
+            appLog("snap: mid-drag resize didn't take; applying carry size at drop")
             AX.setSize(target, of: window)
         }
     }
 
     /// The size a screen-filling window shrinks to for carrying: its
-    /// remembered pre-snap size when we have one, otherwise something
-    /// comfortably smaller than the smallest connected display.
+    /// remembered pre-snap size when we have one, then its size before the
+    /// green button maximized it, otherwise something comfortably smaller
+    /// than the smallest connected display.
     private func carrySize(for window: AXUIElement, currentVisibleFrame: CGRect) -> CGSize {
         if let remembered = recallPreSnapSize(window) { return remembered }
+        if let id = AXUtil.windowID(of: window), let original = MaximizeMemory.originalSize(of: id) {
+            return original
+        }
         let smallest = NSScreen.screens.map(\.visibleFrame)
             .min { $0.width * $0.height < $1.width * $1.height } ?? currentVisibleFrame
         return CGSize(

@@ -41,7 +41,7 @@ final class GreenButtonWatcher {
     }
 
     private let systemWide = AXUIElementCreateSystemWide()
-    private let axQueue = DispatchQueue(label: "redquits.ax.green")
+    private let axQueue = DispatchQueue(label: "winsome.ax.green")
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var swallowNextUp = false // tap callback (main) thread only
@@ -66,7 +66,7 @@ final class GreenButtonWatcher {
                                           eventsOfInterest: mask,
                                           callback: callback,
                                           userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
-            rqLog("green button: could not create event tap")
+            appLog("green button: could not create event tap")
             return
         }
         self.tap = tap
@@ -74,7 +74,7 @@ final class GreenButtonWatcher {
         runLoopSource = source
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
-        rqLog("green button interception started")
+        appLog("green button interception started")
     }
 
     func stop() {
@@ -88,7 +88,7 @@ final class GreenButtonWatcher {
         tap = nil
         runLoopSource = nil
         swallowNextUp = false
-        rqLog("green button interception stopped")
+        appLog("green button interception stopped")
     }
 
     // MARK: - Event tap (main thread)
@@ -198,7 +198,7 @@ final class GreenButtonWatcher {
                     // In real full screen the green button means "exit full
                     // screen" — already the Windows-like behavior; leave it.
                     if boolAttribute(window, AX.fullscreen) == true { return nil }
-                    rqLog("green button clicked in \(target.localizedName ?? "pid \(pid)") (via \(detection))")
+                    appLog("green button clicked in \(target.localizedName ?? "pid \(pid)") (via \(detection))")
                     return window
                 }
                 // A regular app answered and the click is not on its green
@@ -235,7 +235,7 @@ final class GreenButtonWatcher {
             guard let frame = greenButtonFrame(of: window),
                   frame.insetBy(dx: -2, dy: -2).contains(point),
                   boolAttribute(window, AX.fullscreen) != true else { return nil }
-            rqLog("green button clicked in \(target.localizedName ?? "pid \(pid)") (via window list)")
+            appLog("green button clicked in \(target.localizedName ?? "pid \(pid)") (via window list)")
             return window
         }
         return nil
@@ -249,7 +249,7 @@ final class GreenButtonWatcher {
         AXUIElementSetMessagingTimeout(window, 1.0)
         guard let current = frame(of: window),
               let target = maximizedFrame(around: current) else {
-            rqLog("green button: could not read the window frame — leaving it alone")
+            appLog("green button: could not read the window frame — leaving it alone")
             return
         }
         let id = cgWindowID(of: window)
@@ -262,25 +262,27 @@ final class GreenButtonWatcher {
            approximatelyEqual(current, state.applied, tolerance: 32)
                || approximatelyEqual(current, target, tolerance: 32) {
             maxStates[id] = nil
+            MaximizeMemory.forget(id)
             let achieved = animateFrame(of: window, from: current, to: state.original)
-            rqLog("green button: restored window to \(Int(achieved.width))x\(Int(achieved.height))")
+            appLog("green button: restored window to \(Int(achieved.width))x\(Int(achieved.height))")
             return
         }
 
         let achieved = animateFrame(of: window, from: current, to: target)
         if approximatelyEqual(achieved, current, tolerance: 8),
            !approximatelyEqual(current, target, tolerance: 8) {
-            rqLog("green button: window refused the resize (still \(Int(achieved.width))x\(Int(achieved.height)))")
+            appLog("green button: window refused the resize (still \(Int(achieved.width))x\(Int(achieved.height)))")
             return
         }
         // Only remember frames meaningfully different from maximized, so
         // restore never "restores" to nearly-maximized.
         if let id, !approximatelyEqual(current, target, tolerance: 32) {
             maxStates[id] = MaximizeState(original: current, applied: achieved)
+            MaximizeMemory.remember(original: current.size, of: id)
         }
         let clamped = approximatelyEqual(achieved, target, tolerance: 32)
             ? "" : " (app clamped it; wanted \(Int(target.width))x\(Int(target.height)))"
-        rqLog("green button: maximized window to \(Int(achieved.width))x\(Int(achieved.height))\(clamped)")
+        appLog("green button: maximized window to \(Int(achieved.width))x\(Int(achieved.height))\(clamped)")
     }
 
     /// Moves the window to `end` with a short eased animation, then verifies

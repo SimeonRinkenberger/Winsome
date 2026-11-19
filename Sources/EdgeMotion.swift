@@ -95,7 +95,7 @@ final class EdgeMotion {
 
     // MARK: - State
 
-    private let queue = DispatchQueue(label: "redquits.edgemotion")
+    private let queue = DispatchQueue(label: "winsome.edgemotion")
     private var framework: Framework?
     private var devices: [Device] = []
     private var rescanTimer: Timer?
@@ -118,7 +118,7 @@ final class EdgeMotion {
         guard !running else { return }
         if framework == nil { framework = Framework.load() }
         guard framework != nil else {
-            rqLog("edge motion: MultitouchSupport framework unavailable — feature disabled")
+            appLog("edge motion: MultitouchSupport framework unavailable — feature disabled")
             return
         }
         running = true
@@ -129,7 +129,7 @@ final class EdgeMotion {
         rescanTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             self?.attachDevices()
         }
-        rqLog("edge motion started (\(devices.count) trackpad(s), mode \(Settings.shared.edgeMotionMode.rawValue))")
+        appLog("edge motion started (\(devices.count) trackpad(s), mode \(Settings.shared.edgeMotionMode.rawValue))")
     }
 
     func stop() {
@@ -150,7 +150,7 @@ final class EdgeMotion {
             engine.reset()
             direction = nil
         }
-        rqLog("edge motion stopped")
+        appLog("edge motion stopped")
     }
 
     /// After sleep the framework's device sessions may be stale; start over.
@@ -173,7 +173,7 @@ final class EdgeMotion {
             if status == 0 {
                 devices.append(Device(object: object, ref: ref, id: id))
             } else {
-                rqLog("edge motion: trackpad \(id) failed to start (status \(status))")
+                appLog("edge motion: trackpad \(id) failed to start (status \(status))")
             }
         }
     }

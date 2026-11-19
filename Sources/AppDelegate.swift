@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private let watcher = CloseButtonWatcher()
     private let greenWatcher = GreenButtonWatcher()
+    private let snap = SnapController()
     private let dockTiles = DockTiles()
     private let edgeMotion = EdgeMotion()
     private let f3Screenshot = F3Screenshot()
@@ -20,11 +21,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let excludedMenu = NSMenu(title: "Excluded Apps")
     private let edgeMotionMenu = NSMenu(title: "Trackpad Edge Motion")
     private let chromePinsMenu = NSMenu(title: "Chrome Profiles in Dock")
-    private let statusLine = NSMenuItem(title: "RedQuits", action: nil, keyEquivalent: "")
+    private let statusLine = NSMenuItem(title: "Winsome", action: nil, keyEquivalent: "")
     private var permissionItem: NSMenuItem!
     private var enabledItem: NSMenuItem!
     private var modeItem: NSMenuItem!
     private var greenItem: NSMenuItem!
+    private var snapItem: NSMenuItem!
     private var dockTilesItem: NSMenuItem!
     private var chromePinsItem: NSMenuItem!
     private var controlNumberItem: NSMenuItem!
@@ -35,8 +37,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var loginItem: NSMenuItem!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        RQLog.setUp()
+        AppLog.setUp()
         exitIfAlreadyRunning()
+        Migration.runIfNeeded()
         buildMenu()
         let swipe = swipeDownPaste
         edgeMotion.onTouches = { swipe.receive($0) }
@@ -61,29 +64,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             guard let self else { return }
-            rqLog("system woke from sleep — re-arming click monitor")
+            appLog("system woke from sleep — re-arming click monitor")
             if self.trusted {
                 self.watcher.stop()
                 self.watcher.start()
                 self.greenWatcher.stop()
                 self.greenWatcher.start()
+                self.snap.stop()
+                self.snap.start()
                 self.edgeMotion.restart()
             }
         }
 
-        rqLog("launched (accessibility trusted: \(trusted))")
+        appLog("launched (accessibility trusted: \(trusted))")
     }
 
-    /// `pkill -USR1 -x RedQuits` makes the app log a full accessibility
-    /// snapshot of every running app's windows to ~/Library/Logs/RedQuits.log.
+    /// `pkill -USR1 -x Winsome` makes the app log a full accessibility
+    /// snapshot of every running app's windows to ~/Library/Logs/Winsome.log.
     private func installDiagnosticsSignal() {
         signal(SIGUSR1, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
         source.setEventHandler { [weak self] in
             guard let self else { return }
-            rqLog("SIGUSR1 received — dumping diagnostics")
-            rqLog("dock tiles:")
-            self.dockTiles.describeForDiagnostics().forEach { rqLog("    \($0)") }
+            appLog("SIGUSR1 received — dumping diagnostics")
+            appLog("dock tiles:")
+            self.dockTiles.describeForDiagnostics().forEach { appLog("    \($0)") }
             self.watcher.dumpDiagnostics()
         }
         source.resume()
@@ -95,7 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
             .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
         if !others.isEmpty {
-            rqLog("another instance is already running — exiting")
+            appLog("another instance is already running — exiting")
             NSApp.terminate(nil)
         }
     }
@@ -106,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func startFeatures() {
         watcher.start()
         greenWatcher.start()
+        snap.start()
         if Settings.shared.dockTiles { dockTiles.start() }
         if Settings.shared.trackpadListenerNeeded { edgeMotion.start() }
         if Settings.shared.f3Screenshot { f3Screenshot.start() }
@@ -114,6 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func stopFeatures() {
         watcher.stop()
         greenWatcher.stop()
+        snap.stop()
         dockTiles.stop()
         edgeMotion.stop()
         f3Screenshot.stop()
@@ -139,13 +146,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         permissionItem = NSMenuItem(title: "Grant Accessibility Access…",
                                     action: #selector(openAccessibilitySettings), keyEquivalent: "")
         permissionItem.target = self
-        permissionItem.toolTip = "If the switch in System Settings is already on but RedQuits still shows this, remove RedQuits from the Accessibility list with the − button, then add it back."
+        permissionItem.toolTip = "If the switch in System Settings is already on but Winsome still shows this, remove Winsome from the Accessibility list with the − button, then add it back."
         menu.addItem(permissionItem)
         menu.addItem(.separator())
 
         enabledItem = NSMenuItem(title: "Enabled", action: #selector(toggleEnabled), keyEquivalent: "")
         enabledItem.target = self
-        enabledItem.toolTip = "Pauses the red and green button behaviors. Dock icons per window and edge motion have their own switches below."
+        enabledItem.toolTip = "Pauses the red and green button behaviors. Snap layouts, Dock icons and the trackpad and key extras have their own switches."
         menu.addItem(enabledItem)
 
         modeItem = NSMenuItem(title: "Quit Only When Last Window Closes",
@@ -159,6 +166,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         greenItem.target = self
         greenItem.toolTip = "On: clicking the green button maximizes the window (like Windows) instead of entering full screen; clicking again restores it. ⌥-click and the button's hover menu keep their native behavior."
         menu.addItem(greenItem)
+
+        snapItem = NSMenuItem(title: "Snap Layouts When Dragging", action: #selector(toggleSnap), keyEquivalent: "")
+        snapItem.target = self
+        snapItem.toolTip = "Drag a window toward the top of a screen (or onto another screen) and a layout picker drops down: drop it on full screen, halves, thirds, two-thirds or quarters. Dragging a maximized window shrinks it back to its earlier size."
+        menu.addItem(snapItem)
         menu.addItem(.separator())
 
         dockTilesItem = NSMenuItem(title: "Smart Dock Icons", action: #selector(toggleDockTiles), keyEquivalent: "")
@@ -223,7 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(loginItem)
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "Quit RedQuits", action: #selector(quitSelf), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Quit Winsome", action: #selector(quitSelf), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
     }
@@ -242,12 +254,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func refreshMainMenu() {
         statusLine.title = trusted
-            ? (Settings.shared.enabled ? "RedQuits — watching" : "RedQuits — paused")
-            : "RedQuits — needs Accessibility access"
+            ? (Settings.shared.enabled ? "Winsome — watching" : "Winsome — paused")
+            : "Winsome — needs Accessibility access"
         permissionItem.isHidden = trusted
         enabledItem.state = Settings.shared.enabled ? .on : .off
         modeItem.state = Settings.shared.lastWindowOnly ? .on : .off
         greenItem.state = Settings.shared.greenMaximizes ? .on : .off
+        snapItem.state = Settings.shared.snapLayouts ? .on : .off
         dockTilesItem.state = Settings.shared.dockTiles ? .on : .off
         chromePinsItem.isEnabled = Settings.shared.dockTiles
         controlNumberItem.isEnabled = Settings.shared.dockTiles
@@ -323,6 +336,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Settings.shared.greenMaximizes.toggle()
     }
 
+    @objc private func toggleSnap() {
+        snap.enabled.toggle()
+        appLog("snap layouts: \(snap.enabled)")
+    }
+
     @objc private func toggleDockTiles() {
         Settings.shared.dockTiles.toggle()
         guard trusted else { return }
@@ -344,7 +362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func selectEdgeMotionMode(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let mode = EdgeMotionMode(rawValue: raw) else { return }
         Settings.shared.edgeMotionMode = mode
-        rqLog("edge motion mode: \(mode.rawValue)")
+        appLog("edge motion mode: \(mode.rawValue)")
         guard trusted else { return }
         updateTrackpadListener()
     }
@@ -359,7 +377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleSwipePaste() {
         Settings.shared.swipeDownPaste.toggle()
-        rqLog("four-finger swipe down paste: \(Settings.shared.swipeDownPaste)")
+        appLog("four-finger swipe down paste: \(Settings.shared.swipeDownPaste)")
         guard trusted else { return }
         updateTrackpadListener()
     }
@@ -377,7 +395,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func selectEdgeMotionSpeed(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let speed = EdgeMotionSpeed(rawValue: raw) else { return }
         Settings.shared.edgeMotionSpeed = speed
-        rqLog("edge motion speed: \(speed.rawValue)")
+        appLog("edge motion speed: \(speed.rawValue)")
     }
 
     @objc private func toggleExcluded(_ sender: NSMenuItem) {
@@ -428,19 +446,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             stopFeatures()
         }
         refreshStatusIcon()
-        rqLog("accessibility trust changed: \(trusted)")
+        appLog("accessibility trust changed: \(trusted)")
     }
 
     private func refreshStatusIcon() {
-        let symbol: String
+        // Four panes: a nod to the Windows logo. Dotted while paused.
+        let symbols: [String]
         if !trusted {
-            symbol = "exclamationmark.circle"
+            symbols = ["exclamationmark.circle"]
         } else if Settings.shared.enabled {
-            symbol = "xmark.circle.fill"
+            symbols = ["squareshape.split.2x2", "square.grid.2x2.fill"]
         } else {
-            symbol = "xmark.circle"
+            symbols = ["squareshape.split.2x2.dotted", "square.grid.2x2"]
         }
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "RedQuits")
+        let image = symbols.lazy.compactMap { NSImage(systemSymbolName: $0, accessibilityDescription: "Winsome") }.first
         image?.isTemplate = true
         statusItem?.button?.image = image
     }

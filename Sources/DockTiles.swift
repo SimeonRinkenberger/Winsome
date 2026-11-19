@@ -6,7 +6,7 @@ import ApplicationServices
 /// that app's or profile's next window, or minimizes it if it's the only one.
 ///
 /// The Dock can't tell Chrome profiles apart, so each open profile gets a
-/// tile of its own: a tiny helper process (RedQuitsTile, see Tile/main.swift)
+/// tile of its own: a tiny helper process (WinsomeTile, see Tile/main.swift)
 /// that shows the profile's color and name and speaks for all its windows.
 /// Helpers launch from a generated per-profile bundle, whose name is the
 /// Dock's hover label.
@@ -16,7 +16,7 @@ import ApplicationServices
 /// no window open, clicking the pin opens the profile.
 final class DockTiles: NSObject {
 
-    static let notificationPrefix = "com.simeonrinkenberger.redquits.tile."
+    static let notificationPrefix = "com.simeonrinkenberger.winsome.tile."
 
     /// The Dock adds tiles in the order helpers appear, so helpers launch one
     /// at a time with a pause between them.
@@ -38,8 +38,8 @@ final class DockTiles: NSObject {
     private let tracker = WindowTracker()
     private let dockClicks = DockClickWatcher()
     private let hotkeys = WindowHotkeys()
-    private let workQueue = DispatchQueue(label: "redquits.tiles")
-    private let axQueue = DispatchQueue(label: "redquits.ax.tiles")
+    private let workQueue = DispatchQueue(label: "winsome.tiles")
+    private let axQueue = DispatchQueue(label: "winsome.ax.tiles")
     private var actionObserver: NSObjectProtocol?
     private var running = false
 
@@ -62,13 +62,13 @@ final class DockTiles: NSObject {
     private var bundles: [String: URL] = [:]
 
     private var helperURL: URL? {
-        Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("RedQuitsTile")
+        Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("WinsomeTile")
     }
 
     func start() {
         guard !running else { return }
         guard helperURL.map({ FileManager.default.isExecutableFile(atPath: $0.path) }) == true else {
-            rqLog("dock tiles: RedQuitsTile helper missing from the app bundle — feature disabled")
+            appLog("dock tiles: WinsomeTile helper missing from the app bundle — feature disabled")
             return
         }
         running = true
@@ -78,7 +78,7 @@ final class DockTiles: NSObject {
             self?.handleAction(notification)
         }
 
-        // Helpers left by a previous RedQuits would hold the pinned spots
+        // Helpers left by a previous Winsome would hold the pinned spots
         // until they notice it has gone.
         let stale = NSWorkspace.shared.runningApplications.filter {
             $0.bundleIdentifier?.hasPrefix(DockTiles.notificationPrefix) == true
@@ -94,7 +94,7 @@ final class DockTiles: NSObject {
             let delay: TimeInterval = dockChanged ? 2 : (stale.isEmpty ? 0 : 0.5)
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.beginTracking() }
         }
-        rqLog("dock tiles started")
+        appLog("dock tiles started")
     }
 
     private func beginTracking() {
@@ -125,7 +125,7 @@ final class DockTiles: NSObject {
         launching = nil
         earlyExits = [:]
         highlighted = nil
-        rqLog("dock tiles stopped")
+        appLog("dock tiles stopped")
     }
 
     func setControlNumberSwitching(_ enabled: Bool) {
@@ -184,7 +184,7 @@ final class DockTiles: NSObject {
 
         for (id, tile) in tiles where byID[id] == nil || tile.pinned != holders.contains(id) {
             removeTile(id)
-            rqLog("dock tiles: window \(id) no longer needs this tile — removed")
+            appLog("dock tiles: window \(id) no longer needs this tile — removed")
         }
         order.removeAll { byID[$0] == nil || holders.contains($0) }
         for entry in entries where !holders.contains(entry.id) && !order.contains(entry.id) {
@@ -263,7 +263,7 @@ final class DockTiles: NSObject {
                 ?? self.tileBundleURL(for: entry)
             if let bundle {
                 let launcher = Process()
-                launcher.executableURL = bundle.appendingPathComponent("Contents/MacOS/RedQuitsTile")
+                launcher.executableURL = bundle.appendingPathComponent("Contents/MacOS/WinsomeTile")
                 launcher.arguments = ["--window", "\(entry.id)", "--pid", "\(entry.pid)",
                                       "--parent", "\(ProcessInfo.processInfo.processIdentifier)",
                                       "--title", entry.title, "--app", entry.appName] + extra
@@ -273,7 +273,7 @@ final class DockTiles: NSObject {
                     try launcher.run()
                     process = launcher
                 } catch {
-                    rqLog("dock tiles: could not launch a tile for \(entry.appName): \(error.localizedDescription)")
+                    appLog("dock tiles: could not launch a tile for \(entry.appName): \(error.localizedDescription)")
                 }
             }
             DispatchQueue.main.async {
@@ -306,7 +306,7 @@ final class DockTiles: NSObject {
         let shown = presentation(of: entry)
         tiles[entry.id] = Tile(process: process, launchedAt: launchedAt, pinned: pinned, title: shown.current.title,
                                minimized: shown.minimized, highlighted: shown.highlighted)
-        rqLog("dock tiles: tile for '\(entry.label)' (\(entry.appName))\(pinned ? " in its pinned spot" : "") is pid \(process.processIdentifier)")
+        appLog("dock tiles: tile for '\(entry.label)' (\(entry.appName))\(pinned ? " in its pinned spot" : "") is pid \(process.processIdentifier)")
         if let latest = tracker.entries.first(where: { $0.id == entry.id }), latest != entry {
             postUpdate(latest)
         }
@@ -321,7 +321,7 @@ final class DockTiles: NSObject {
         order.removeAll { $0 == id }
         if CFAbsoluteTimeGetCurrent() - launchedAt < 3 {
             earlyExits[id, default: 0] += 1
-            if earlyExits[id] == 3 { rqLog("dock tiles: tile for window \(id) keeps exiting — giving up on it") }
+            if earlyExits[id] == 3 { appLog("dock tiles: tile for window \(id) keeps exiting — giving up on it") }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             guard let self, self.running else { return }
@@ -347,7 +347,7 @@ final class DockTiles: NSObject {
     // MARK: - Chrome's profile list (main thread)
 
     /// Chrome's Profiles menu is the list of profiles, read now and then so
-    /// the RedQuits menu can offer them and they get colors up front.
+    /// the Winsome menu can offer them and they get colors up front.
     private func refreshChromeProfiles(_ entries: [WindowTracker.Entry]) {
         let now = CFAbsoluteTimeGetCurrent()
         guard now - chromeProfilesReadAt > 30,
@@ -380,7 +380,7 @@ final class DockTiles: NSObject {
     private func pinBundleURL(for profile: String) -> URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let slot = Settings.shared.profileColorSlot(for: profile)
-        return support.appendingPathComponent("RedQuits/Launchers.noindex/\(slot)/\(DockTiles.safeFileName(profile)).app")
+        return support.appendingPathComponent("Winsome/Launchers.noindex/\(slot)/\(DockTiles.safeFileName(profile)).app")
     }
 
     private static func safeFileName(_ name: String) -> String {
@@ -417,7 +417,7 @@ final class DockTiles: NSObject {
         for (pin, slot) in zip(pins, slots) {
             let isNew = !FileManager.default.fileExists(atPath: pin.url.path)
             do {
-                let info: [String: Any] = ["RQProfile": pin.profile, "CFBundleIconFile": "icon"]
+                let info: [String: Any] = ["WinsomeProfile": pin.profile, "CFBundleIconFile": "icon"]
                 try writeBundle(at: pin.url, identifier: DockTiles.notificationPrefix + "pin.\(slot)",
                                 name: pin.profile, extraInfo: info)
                 let resources = pin.url.appendingPathComponent("Contents/Resources")
@@ -431,13 +431,13 @@ final class DockTiles: NSObject {
                 DockTiles.sign(pin.url)
                 if isNew { added.append((pin.url, pin.profile)) }
             } catch {
-                rqLog("dock tiles: could not prepare the pin for \(pin.profile): \(error.localizedDescription)")
+                appLog("dock tiles: could not prepare the pin for \(pin.profile): \(error.localizedDescription)")
             }
         }
         guard !added.isEmpty else { return false }
         added.forEach { DockPins.add(url: $0.url, label: $0.label, restartDock: false) }
         DockPins.restartDock()
-        rqLog("dock tiles: pinned \(added.map(\.label).joined(separator: ", "))")
+        appLog("dock tiles: pinned \(added.map(\.label).joined(separator: ", "))")
         return true
     }
 
@@ -446,12 +446,12 @@ final class DockTiles: NSObject {
     private func removeOldTileBundles() {
         bundles = [:]
         guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
-        try? FileManager.default.removeItem(at: support.appendingPathComponent("RedQuits/Tiles.noindex"))
+        try? FileManager.default.removeItem(at: support.appendingPathComponent("Winsome/Tiles.noindex"))
     }
 
     /// A copy of the helper wrapped in an app bundle named after the Chrome
-    /// profile, under ~/Library/Application Support/RedQuits/Tiles.noindex.
-    /// Rebuilt on every launch of RedQuits so it always matches the helper
+    /// profile, under ~/Library/Application Support/Winsome/Tiles.noindex.
+    /// Rebuilt on every launch of Winsome so it always matches the helper
     /// shipped inside the app. Each profile gets a bundle because the Dock's
     /// hover label is the bundle's name and can't change once the tile exists.
     private func tileBundleURL(for entry: WindowTracker.Entry) -> URL? {
@@ -463,12 +463,12 @@ final class DockTiles: NSObject {
         let unsafe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: ".-")).inverted
         let safeKey = key.components(separatedBy: unsafe).joined(separator: "-")
         guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        let bundle = support.appendingPathComponent("RedQuits/Tiles.noindex/\(safeKey)/\(DockTiles.safeFileName(displayName)).app")
+        let bundle = support.appendingPathComponent("Winsome/Tiles.noindex/\(safeKey)/\(DockTiles.safeFileName(displayName)).app")
         do {
             try? FileManager.default.removeItem(at: bundle.deletingLastPathComponent())
             try writeBundle(at: bundle, identifier: DockTiles.notificationPrefix + safeKey, name: displayName, extraInfo: [:])
         } catch {
-            rqLog("dock tiles: could not prepare the tile bundle for \(displayName): \(error.localizedDescription)")
+            appLog("dock tiles: could not prepare the tile bundle for \(displayName): \(error.localizedDescription)")
             return nil
         }
         DockTiles.sign(bundle)
@@ -484,12 +484,12 @@ final class DockTiles: NSObject {
     private func writeBundle(at bundle: URL, identifier: String, name: String, extraInfo: [String: Any]) throws {
         guard let helperURL else { return }
         let manager = FileManager.default
-        let executable = bundle.appendingPathComponent("Contents/MacOS/RedQuitsTile")
+        let executable = bundle.appendingPathComponent("Contents/MacOS/WinsomeTile")
         try manager.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? manager.removeItem(at: executable)
         try manager.copyItem(at: helperURL, to: executable)
         var info: [String: Any] = [
-            "CFBundleExecutable": "RedQuitsTile",
+            "CFBundleExecutable": "WinsomeTile",
             "CFBundleIdentifier": identifier,
             "CFBundleName": name,
             "CFBundleDisplayName": name,
@@ -551,7 +551,7 @@ final class DockTiles: NSObject {
             return
         }
         guard let pressed = pressedWindow, group.contains(where: { $0.id == pressed }) else { return }
-        rqLog("dock tiles: icon of the app in front clicked (\(group[0].appName), \(group.count) windows)")
+        appLog("dock tiles: icon of the app in front clicked (\(group[0].appName), \(group.count) windows)")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             self?.advance(in: group, from: pressed, activate: false)
         }
@@ -605,13 +605,13 @@ final class DockTiles: NSObject {
         case "raise":
             tileActivated(holder)
         case "window":
-            rqLog("dock tiles: raising '\(entry.label)' from its profile's menu")
+            appLog("dock tiles: raising '\(entry.label)' from its profile's menu")
             raise(entry, activate: true)
         case "minimize":
-            rqLog("dock tiles: minimizing '\(entry.label)' (\(entry.appName))")
+            appLog("dock tiles: minimizing '\(entry.label)' (\(entry.appName))")
             minimize(entry)
         case "close":
-            rqLog("dock tiles: closing '\(entry.label)' (\(entry.appName))")
+            appLog("dock tiles: closing '\(entry.label)' (\(entry.appName))")
             closeHandler?(entry.pid, entry.element)
             axQueue.async {
                 if let button = AXUtil.element(entry.element, AXUtil.closeButton) {
@@ -633,7 +633,7 @@ final class DockTiles: NSObject {
             return
         case "tab":
             guard let index = info["index"] as? Int, let title = info["tabTitle"] as? String else { return }
-            rqLog("dock tiles: switching '\(entry.label)' to tab \(index)")
+            appLog("dock tiles: switching '\(entry.label)' to tab \(index)")
             axQueue.async {
                 let tabs = ChromeUI.tabs(in: entry.element)
                 let tab = tabs.indices.contains(index) && tabs[index].title == title
@@ -642,7 +642,7 @@ final class DockTiles: NSObject {
             }
             raise(entry, activate: true)
         case "newWindow":
-            rqLog("dock tiles: new window in the profile of '\(entry.label)'")
+            appLog("dock tiles: new window in the profile of '\(entry.label)'")
             raise(entry, activate: true)
             axQueue.asyncAfter(deadline: .now() + 0.35) {
                 _ = ChromeUI.press(pid: entry.pid, menu: "File", item: "New Window")
@@ -660,7 +660,7 @@ final class DockTiles: NSObject {
             raise(presentation(of: holder).current, activate: true)
             return
         }
-        rqLog("dock tiles: opening Chrome profile \(profile)")
+        appLog("dock tiles: opening Chrome profile \(profile)")
         if NSRunningApplication.runningApplications(withBundleIdentifier: ChromeUI.bundleID).isEmpty,
            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: ChromeUI.bundleID) {
             NSWorkspace.shared.openApplication(at: url, configuration: .init())
@@ -670,7 +670,7 @@ final class DockTiles: NSObject {
 
     private func pressProfile(_ profile: String, attemptsLeft: Int) {
         guard attemptsLeft > 0 else {
-            rqLog("dock tiles: Chrome's Profiles menu never offered \(profile)")
+            appLog("dock tiles: Chrome's Profiles menu never offered \(profile)")
             return
         }
         guard let chrome = NSRunningApplication.runningApplications(withBundleIdentifier: ChromeUI.bundleID).first else {
@@ -714,7 +714,7 @@ final class DockTiles: NSObject {
             }
         }
         guard targets.indices.contains(number - 1) else { return }
-        rqLog("dock tiles: Control-\(number)")
+        appLog("dock tiles: Control-\(number)")
         targets[number - 1]()
     }
 
@@ -740,7 +740,7 @@ final class DockClickWatcher {
     var onDockPress: (() -> Void)?       // main thread, as the mouse goes down
 
     private let systemWide = AXUIElementCreateSystemWide()
-    private let queue = DispatchQueue(label: "redquits.ax.dock")
+    private let queue = DispatchQueue(label: "winsome.ax.dock")
     private var monitor: Any?
 
     func start() {

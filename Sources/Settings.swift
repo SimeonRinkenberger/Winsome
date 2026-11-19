@@ -51,6 +51,7 @@ final class Settings {
         static let edgeMotionSpeed = "edgeMotionSpeed"
         static let f3Screenshot = "f3Screenshot"
         static let swipeDownPaste = "swipeDownPaste"
+        static let snapLayouts = "snapLayouts"
     }
 
     private let defaults = UserDefaults.standard
@@ -66,6 +67,7 @@ final class Settings {
             Key.edgeMotionSpeed: EdgeMotionSpeed.medium.rawValue,
             Key.f3Screenshot: true,
             Key.swipeDownPaste: true,
+            Key.snapLayouts: true,
             // Quitting Finder only makes it relaunch, so it is excluded out of the box.
             Key.excludedApps: ["com.apple.finder": "Finder"],
         ])
@@ -146,6 +148,13 @@ final class Settings {
         set { defaults.set(newValue, forKey: Key.f3Screenshot) }
     }
 
+    /// true: dragging a window toward the top of a screen drops down the
+    /// snap layout picker (halves, thirds, quarters, full).
+    var snapLayouts: Bool {
+        get { defaults.bool(forKey: Key.snapLayouts) }
+        set { defaults.set(newValue, forKey: Key.snapLayouts) }
+    }
+
     /// true: a four-finger swipe down on the trackpad pastes (⌘V).
     var swipeDownPaste: Bool {
         get { defaults.bool(forKey: Key.swipeDownPaste) }
@@ -157,7 +166,7 @@ final class Settings {
         edgeMotionMode != .off || swipeDownPaste
     }
 
-    /// Apps RedQuits should never quit. Keys are bundle identifiers, values are
+    /// Apps the red and green buttons leave alone (never quit or maximized). Keys are bundle identifiers, values are
     /// display names (kept so the menu can list apps that are not running).
     var excludedApps: [String: String] {
         get { (defaults.dictionary(forKey: Key.excludedApps) as? [String: String]) ?? [:] }

@@ -64,7 +64,7 @@ final class WindowTracker {
     private var order: [CGWindowID] = []
     private var lastSpaceChange: CFAbsoluteTime = 0
 
-    private let axQueue = DispatchQueue(label: "redquits.ax.tracker")
+    private let axQueue = DispatchQueue(label: "winsome.ax.tracker")
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var running = false
@@ -132,11 +132,11 @@ final class WindowTracker {
         guard running, !refreshing else { return }
         refreshing = true
         var apps: [AppSnapshot] = []
-        let ownPrefix = Bundle.main.bundleIdentifier ?? "com.simeonrinkenberger.redquits"
+        let ownPrefix = Bundle.main.bundleIdentifier ?? "com.simeonrinkenberger.winsome"
         for app in NSWorkspace.shared.runningApplications {
             guard app.activationPolicy == .regular, !app.isTerminated,
                   app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-                  !(app.bundleIdentifier?.hasPrefix(ownPrefix) ?? false) else { continue } // RedQuits and its tiles
+                  !(app.bundleIdentifier?.hasPrefix(ownPrefix) ?? false) else { continue } // Winsome and its tiles
             apps.append(AppSnapshot(pid: app.processIdentifier, name: app.localizedName ?? "App",
                                     bundleID: app.bundleIdentifier, hidden: app.isHidden))
         }

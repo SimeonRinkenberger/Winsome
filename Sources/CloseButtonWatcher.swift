@@ -49,7 +49,7 @@ final class CloseButtonWatcher {
     }
 
     private let systemWide = AXUIElementCreateSystemWide()
-    private let axQueue = DispatchQueue(label: "redquits.ax")
+    private let axQueue = DispatchQueue(label: "winsome.ax")
     private var monitor: Any?
     private var activeWatches = Set<WatchKey>() // main thread only
 
@@ -62,13 +62,13 @@ final class CloseButtonWatcher {
             guard let location = event.cgEvent?.location else { return }
             self.axQueue.async { self.inspectClick(at: location) }
         }
-        rqLog("click monitoring started")
+        appLog("click monitoring started")
     }
 
     func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        rqLog("click monitoring stopped")
+        appLog("click monitoring stopped")
     }
 
     // MARK: - Click handling (axQueue)
@@ -116,7 +116,7 @@ final class CloseButtonWatcher {
         let key = WatchKey(pid: pid, windowHash: window.map { CFHash($0) } ?? 0)
         guard !activeWatches.contains(key) else { return }
         activeWatches.insert(key)
-        rqLog("close button clicked in \(target.localizedName ?? "pid \(pid)") (via \(detection))")
+        appLog("close button clicked in \(target.localizedName ?? "pid \(pid)") (via \(detection))")
         scheduleTick(target: target, window: window, key: key, tick: 0)
     }
 
@@ -136,7 +136,7 @@ final class CloseButtonWatcher {
         }
         if tick > 45 {
             activeWatches.remove(key)
-            rqLog("\(target.localizedName ?? "app"): window still open after ~50s — giving up")
+            appLog("\(target.localizedName ?? "app"): window still open after ~50s — giving up")
             return
         }
         let pid = target.processIdentifier
@@ -185,7 +185,7 @@ final class CloseButtonWatcher {
             quit(target)
         } else if windowGone {
             activeWatches.remove(key)
-            rqLog("\(target.localizedName ?? "app"): window closed, \(openCount) open window(s) remain — not quitting")
+            appLog("\(target.localizedName ?? "app"): window closed, \(openCount) open window(s) remain — not quitting")
         } else {
             scheduleTick(target: target, window: window, key: key, tick: tick + 1)
         }
@@ -193,11 +193,11 @@ final class CloseButtonWatcher {
 
     private func quit(_ target: NSRunningApplication) {
         let name = target.localizedName ?? "pid \(target.processIdentifier)"
-        rqLog("quitting \(name)")
+        appLog("quitting \(name)")
         // terminate() sends the same graceful quit event as Cmd-Q, so apps with
         // unsaved changes still get to ask about them. Never force-kill.
         if !target.terminate() {
-            rqLog("quit request could not be delivered to \(name)")
+            appLog("quit request could not be delivered to \(name)")
         }
     }
 
@@ -205,18 +205,18 @@ final class CloseButtonWatcher {
 
     /// Logs every regular app's windows and close buttons, including what a
     /// hit test at each button's center returns. Triggered by SIGUSR1:
-    ///   pkill -USR1 -x RedQuits
+    ///   pkill -USR1 -x Winsome
     func dumpDiagnostics() {
         axQueue.async { [weak self] in self?.performDump() }
     }
 
     private func performDump() {
-        rqLog("===== diagnostics dump =====")
+        appLog("===== diagnostics dump =====")
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
             let name = app.localizedName ?? "?"
             let pid = app.processIdentifier
             guard let list = windowList(pid: pid) else {
-                rqLog("· \(name) [\(app.bundleIdentifier ?? "?")]: AXWindows not readable")
+                appLog("· \(name) [\(app.bundleIdentifier ?? "?")]: AXWindows not readable")
                 continue
             }
             let cgWindows = cgWindowSnapshot()
@@ -224,7 +224,7 @@ final class CloseButtonWatcher {
             let openCount = list.filter {
                 isRealWindow($0) && isOpen($0, cgOnscreen: cgWindows.onscreen)
             }.count
-            rqLog("· \(name) [\(app.bundleIdentifier ?? "?")] — \(list.count) listed, \(realCount) real, \(openCount) open")
+            appLog("· \(name) [\(app.bundleIdentifier ?? "?")] — \(list.count) listed, \(realCount) real, \(openCount) open")
             for info in list {
                 let title = stringAttribute(info.element, AX.title) ?? ""
                 let sizeText = info.size.map { "\(Int($0.width))x\(Int($0.height))" } ?? "?"
@@ -249,10 +249,10 @@ final class CloseButtonWatcher {
                 } else {
                     line += " closeBtn=none"
                 }
-                rqLog(line)
+                appLog(line)
             }
         }
-        rqLog("===== end dump =====")
+        appLog("===== end dump =====")
     }
 
     // MARK: - Window-server helpers (axQueue)

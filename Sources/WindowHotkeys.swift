@@ -27,7 +27,7 @@ final class WindowHotkeys {
             return noErr
         }, 1, &eventType, Unmanaged.passUnretained(self).toOpaque(), &handler)
         guard status == noErr else {
-            rqLog("control-number switching: could not install the handler (\(status))")
+            appLog("control-number switching: could not install the handler (\(status))")
             return
         }
         for (index, code) in WindowHotkeys.keyCodes.enumerated() {
@@ -37,10 +37,10 @@ final class WindowHotkeys {
                let ref {
                 hotKeys.append(ref)
             } else {
-                rqLog("control-number switching: Control-\(index + 1) is already taken")
+                appLog("control-number switching: Control-\(index + 1) is already taken")
             }
         }
-        rqLog("control-number switching on (\(hotKeys.count) keys)")
+        appLog("control-number switching on (\(hotKeys.count) keys)")
     }
 
     func stop() {

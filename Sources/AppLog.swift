@@ -1,12 +1,12 @@
 import Foundation
 
-/// Logs to both the unified log (NSLog) and ~/Library/Logs/RedQuits.log so
+/// Logs to both the unified log (NSLog) and ~/Library/Logs/Winsome.log so
 /// behavior can be inspected after the fact.
-enum RQLog {
-    private static let queue = DispatchQueue(label: "redquits.log")
+enum AppLog {
+    private static let queue = DispatchQueue(label: "winsome.log")
 
     static let fileURL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Logs/RedQuits.log")
+        .appendingPathComponent("Library/Logs/Winsome.log")
 
     private static let stamp: DateFormatter = {
         let formatter = DateFormatter()
@@ -27,7 +27,7 @@ enum RQLog {
     }
 
     static func log(_ message: String) {
-        NSLog("%@", "RedQuits: " + message)
+        NSLog("%@", "Winsome: " + message)
         queue.async {
             guard let data = (stamp.string(from: Date()) + "  " + message + "\n").data(using: .utf8) else { return }
             if let handle = try? FileHandle(forWritingTo: fileURL) {
@@ -41,6 +41,6 @@ enum RQLog {
     }
 }
 
-func rqLog(_ message: String) {
-    RQLog.log(message)
+func appLog(_ message: String) {
+    AppLog.log(message)
 }

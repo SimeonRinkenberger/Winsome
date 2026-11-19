@@ -58,7 +58,7 @@ final class F3Screenshot {
                 guard event.flags.intersection(modifiers).isEmpty else { return Unmanaged.passUnretained(event) }
                 if type == .keyDown, event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
                     DispatchQueue.main.async {
-                        rqLog("F3 → selected-area screenshot to clipboard")
+                        appLog("F3 → selected-area screenshot to clipboard")
                         KeyShortcut.screenshotSelectionToClipboard()
                     }
                 }
@@ -66,7 +66,7 @@ final class F3Screenshot {
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
-            rqLog("F3 screenshot: could not create the keyboard event tap")
+            appLog("F3 screenshot: could not create the keyboard event tap")
             return
         }
         self.tap = tap
@@ -74,7 +74,7 @@ final class F3Screenshot {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         runLoopSource = source
         CGEvent.tapEnable(tap: tap, enable: true)
-        rqLog("F3 screenshot on")
+        appLog("F3 screenshot on")
     }
 
     func stop() {
@@ -84,7 +84,7 @@ final class F3Screenshot {
         CFMachPortInvalidate(tap)
         self.tap = nil
         runLoopSource = nil
-        rqLog("F3 screenshot off")
+        appLog("F3 screenshot off")
     }
 }
 
@@ -102,7 +102,7 @@ final class SwipeDownPaste {
         lastFrame = now
         if engine.update(touches) {
             DispatchQueue.main.async {
-                rqLog("four-finger swipe down → paste")
+                appLog("four-finger swipe down → paste")
                 KeyShortcut.paste()
             }
         }
