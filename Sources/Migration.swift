@@ -44,7 +44,7 @@ enum Migration {
     }
 
     /// Rewrites the Dock's pinned Chrome profile icons from RedQuits' folder
-    /// to Winsome's, keeping their place. The Dock restarts when Dock icons
+    /// to Winsome's, keeping their place. They show as blank until Dock icons
     /// start and Winsome writes the new pin bundles.
     private static func movePinnedProfiles() {
         let domain = "com.apple.dock" as CFString
@@ -69,6 +69,9 @@ enum Migration {
         if changed > 0 {
             CFPreferencesSetAppValue(key, items as CFArray, domain)
             CFPreferencesAppSynchronize(domain)
+            // Restart the Dock right away: left running, it writes its own copy
+            // of the list back later and the old pins return beside the new.
+            DockPins.restartDock()
             appLog("migration: moved \(changed) pinned profile icon(s) to Winsome")
         }
         if let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
